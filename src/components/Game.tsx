@@ -1,6 +1,7 @@
 import React, { useEffect, useCallback } from 'react';
 import { HexGridVisualization } from './HexGridVisualization';
 import { IsometricHexGridVisualization } from './IsometricHexGridVisualization';
+import { GameHUD } from './GameHUD';
 import { useGameIntegration } from '../hooks/useGameIntegration';
 import { useGameStore } from '../store/gameStore';
 import { useUIStore } from '../store/uiStore';
@@ -102,6 +103,8 @@ export const Game: React.FC = () => {
           />
         )}
       </div>
+
+      <GameHUD />
 
       <div style={{
         position: 'absolute',
