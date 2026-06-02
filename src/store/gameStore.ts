@@ -6,18 +6,35 @@ import type { GameStore } from './types';
 import type { Level, HexCoordinate } from '../types/game';
 
 /**
- * Game Store manages the core game state and provides actions for game interactions
- * This bridges the UI with the underlying GameStateManager
+ * Game Store manages the core game state and provides actions for game interactions.
+ *
+ * `gameStateManager` (and the HexGrid it owns) is the single source of truth for
+ * the game world. The store mirrors entity arrays into Zustand state so React
+ * components re-render when the world changes; `syncEntities` is called after
+ * every mutating action to keep that mirror in lockstep with the grid.
  */
 export const useGameStore = create<GameStore>()(
   devtools(
     (set, get) => {
       let gameStateManager: GameStateManager | null = null;
 
+      const syncEntities = () => {
+        if (!gameStateManager) return;
+        const grid = gameStateManager.getHexGrid();
+        set({
+          characters: grid.getAllCharacters().map(c => ({ ...c, position: { ...c.position } })),
+          pizzas: grid.getAllPizzas().map(p => ({ ...p, position: { ...p.position } })),
+          tiles: grid.getAllTiles().map(t => ({ ...t, position: { ...t.position } })),
+        });
+      };
+
       return {
         // Initial game state
         gameState: null,
         currentLevel: null,
+        characters: [],
+        pizzas: [],
+        tiles: [],
         isInitialized: false,
         isLoading: false,
         error: undefined,
@@ -37,13 +54,12 @@ export const useGameStore = create<GameStore>()(
         // Initialization
         initializeGame: async (level: Level) => {
           set({ isLoading: true, error: undefined });
-          
+
           try {
-            // Create new game state manager
             gameStateManager = new GameStateManager(level);
-            
+
             const gameState = gameStateManager.getGameState();
-            
+
             set({
               gameState,
               currentLevel: level,
@@ -57,46 +73,48 @@ export const useGameStore = create<GameStore>()(
               },
             });
 
-            // Update available actions based on initial state
+            syncEntities();
+
             get().updateAvailableActions({
               canMove: gameState.gameStatus === 'playing',
               canPickup: gameState.gameStatus === 'playing',
-              canDrop: false, // No pizza initially
-              canUseAbility: false, // No abilities initially
+              canDrop: false,
+              canUseAbility: false,
             });
-            
+
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Failed to initialize game';
-            set({ 
-              error: errorMessage, 
+            set({
+              error: errorMessage,
               isLoading: false,
-              isInitialized: false 
+              isInitialized: false
             });
           }
         },
 
         resetGame: () => {
-          if (gameStateManager) {
-            gameStateManager.reset();
-            const gameState = gameStateManager.getGameState();
-            
-            set({
-              gameState,
-              stats: {
-                totalTurns: 0,
-                pizzasDelivered: 0,
-                timeTravelUses: 0,
-                currentScore: 0,
-              },
-              availableActions: {
-                canMove: true,
-                canPickup: true,
-                canDrop: false,
-                canUseAbility: false,
-              },
-              error: undefined,
-            });
-          }
+          if (!gameStateManager) return;
+          gameStateManager.reset();
+          const gameState = gameStateManager.getGameState();
+
+          set({
+            gameState,
+            stats: {
+              totalTurns: 0,
+              pizzasDelivered: 0,
+              timeTravelUses: 0,
+              currentScore: 0,
+            },
+            availableActions: {
+              canMove: true,
+              canPickup: true,
+              canDrop: false,
+              canUseAbility: false,
+            },
+            error: undefined,
+          });
+
+          syncEntities();
         },
 
         // Game flow
@@ -108,7 +126,7 @@ export const useGameStore = create<GameStore>()(
           try {
             gameStateManager.advanceTurn();
             const gameState = gameStateManager.getGameState();
-            
+
             set({
               gameState,
               stats: {
@@ -118,7 +136,8 @@ export const useGameStore = create<GameStore>()(
               },
             });
 
-            // Update available actions based on game state
+            syncEntities();
+
             get().updateAvailableActions({
               canMove: gameState.gameStatus === 'playing',
               canPickup: gameState.gameStatus === 'playing',
@@ -132,7 +151,6 @@ export const useGameStore = create<GameStore>()(
         },
 
         pauseGame: () => {
-          // Update available actions to disable game actions
           set({
             availableActions: {
               canMove: false,
@@ -165,12 +183,13 @@ export const useGameStore = create<GameStore>()(
 
           try {
             const success = gameStateManager.moveCharacter(characterId, newPosition);
-            
+
             if (success) {
               const gameState = gameStateManager.getGameState();
               set({ gameState });
+              syncEntities();
             }
-            
+
             return success;
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Failed to move character';
@@ -185,36 +204,32 @@ export const useGameStore = create<GameStore>()(
           }
 
           try {
-            // Get player position
             const hexGrid = gameStateManager.getHexGrid();
             const player = hexGrid.getAllCharacters().find(c => c.type === 'player');
             const pizza = hexGrid.getAllPizzas().find(p => p.id === pizzaId);
-            
+
             if (!player || !pizza) {
               return false;
             }
 
-            // Check if player is adjacent to pizza
-            const playerPos = player.position;
-            const pizzaPos = pizza.position;
-            const distance = hexDistance(playerPos, pizzaPos);
-            
+            const distance = hexDistance(player.position, pizza.position);
+
             if (distance <= 1) {
-              // Remove pizza from grid (simulate pickup)
               hexGrid.removePizza(pizzaId);
-              
+
               const gameState = gameStateManager.getGameState();
-              set({ 
+              set({
                 gameState,
                 availableActions: {
                   ...get().availableActions,
                   canDrop: true,
                 },
               });
-              
+              syncEntities();
+
               return true;
             }
-            
+
             return false;
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Failed to pickup pizza';
@@ -228,22 +243,15 @@ export const useGameStore = create<GameStore>()(
             throw new Error('Game not initialized');
           }
 
-          try {
-            // This would be implemented when inventory system is added
-            // For now, just update available actions
-            set({
-              availableActions: {
-                ...get().availableActions,
-                canDrop: false,
-              },
-            });
-            
-            return true;
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : 'Failed to drop pizza';
-            set({ error: errorMessage });
-            return false;
-          }
+          // Inventory system is not implemented in Phase A; this action is a no-op
+          // beyond flipping the canDrop flag. Real drop behavior arrives in Phase B.
+          set({
+            availableActions: {
+              ...get().availableActions,
+              canDrop: false,
+            },
+          });
+          return true;
         },
 
         deliverPizza: async (targetId: string) => {
@@ -251,29 +259,22 @@ export const useGameStore = create<GameStore>()(
             throw new Error('Game not initialized');
           }
 
-          try {
-            // This would check if player has correct pizza for target
-            // and deliver it if conditions are met
-            // TODO: Implement actual pizza delivery logic using targetId
-            console.log('Delivering pizza to target:', targetId);
-            const stats = get().stats;
-            set({
-              stats: {
-                ...stats,
-                pizzasDelivered: stats.pizzasDelivered + 1,
-              },
-              availableActions: {
-                ...get().availableActions,
-                canDrop: false,
-              },
-            });
-            
-            return true;
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : 'Failed to deliver pizza';
-            set({ error: errorMessage });
-            return false;
-          }
+          // Delivery validation (pizza type matches NPC request, adjacency, etc.)
+          // is Phase B work. For now we just record the intent in the stats.
+          void targetId;
+          const stats = get().stats;
+          set({
+            stats: {
+              ...stats,
+              pizzasDelivered: stats.pizzasDelivered + 1,
+            },
+            availableActions: {
+              ...get().availableActions,
+              canDrop: false,
+            },
+          });
+
+          return true;
         },
 
         // Time manipulation
@@ -284,7 +285,7 @@ export const useGameStore = create<GameStore>()(
 
           try {
             let success = false;
-            
+
             switch (abilityType) {
               case 'reverse':
                 gameStateManager.startTimeReversal();
@@ -295,7 +296,7 @@ export const useGameStore = create<GameStore>()(
                 success = true;
                 break;
               case 'speedup':
-                // This would be implemented when speed boost is added
+                // Speed boost lives in Phase C with the pizza-effect system.
                 success = true;
                 break;
             }
@@ -303,7 +304,7 @@ export const useGameStore = create<GameStore>()(
             if (success) {
               const gameState = gameStateManager.getGameState();
               const stats = get().stats;
-              
+
               set({
                 gameState,
                 stats: {
@@ -311,8 +312,9 @@ export const useGameStore = create<GameStore>()(
                   timeTravelUses: stats.timeTravelUses + 1,
                 },
               });
+              syncEntities();
             }
-            
+
             return success;
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : `Failed to use ${abilityType} ability`;

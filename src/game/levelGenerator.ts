@@ -1,6 +1,6 @@
 import type { Level, Tile, Character, Pizza, HexCoordinate, TileType, LevelGenerationConfig } from '../types/game';
 import { TileType as TileTypeEnum, PizzaType } from '../types/game';
-import { createHex, hexToKey, getNeighbors, hexRange } from '../utils/hex';
+import { createHex, hexToKey, getNeighbors, hexRange, hexDistance } from '../utils/hex';
 
 /**
  * Procedural Level Generator for hex-based levels
@@ -587,93 +587,96 @@ export function createLevelGenerator(): ProceduralLevelGenerator {
 }
 
 /**
- * TRACER BULLETS / JIG CODE - Updated simple test level creation
- * Uses the new procedural generation system with safe defaults
+ * Build a procedurally generated test level with the player and pizzas
+ * already placed. Returns a self-contained Level that GameStateManager can
+ * consume directly. NPCs are added in subsequent phases of development.
  */
 export function createSimpleTestLevel(options: {
   width?: number;
   height?: number;
   algorithm?: 'perlin' | 'cellular' | 'simple' | 'hybrid';
   seed?: number;
-} = {}): {
-  level: Level;
-  player: Character;
-  pizzas: Pizza[];
-} {
+} = {}): Level {
   const {
     width = 10,
     height = 8,
     algorithm = 'hybrid',
     seed = 12345,
   } = options;
-  
-  console.log('TRACER BULLETS: Creating test level with procedural generation...');
-  console.log('Algorithm:', algorithm, 'Size:', width, 'x', height, 'Seed:', seed);
-  
-  // Create level generator
+
   const generator = createLevelGenerator();
-  
-  // Configuration with safe defaults for tracer bullet testing
+
   const config: LevelGenerationConfig = {
     algorithm,
     seed,
     parameters: {
-      // Perlin noise parameters
       scale: 0.15,
       octaves: 3,
       persistence: 0.4,
       lacunarity: 2.0,
-      
-      // Cellular automata parameters
       initialDensity: 0.4,
       smoothingIterations: 2,
-      
-      // Common parameters
       spawnSafety: 2,
     },
   };
-  
-  // Generate level
+
   const level = generator.generateLevel(
     width,
     height,
     config,
     999,
-    `TRACER BULLETS ${algorithm.toUpperCase()} Test Level`
+    `Test Level (${algorithm})`
   );
-  
-  // Create player character at spawn point
+
   const playerSpawnTile = Array.from(level.tiles.values())
     .find(tile => tile.type === TileTypeEnum.CHARACTER_SPAWN);
-  
-  const playerPosition = playerSpawnTile ? playerSpawnTile.position : createHex(Math.floor(width / 2), 0);
-  
+  const playerPosition = playerSpawnTile
+    ? playerSpawnTile.position
+    : createHex(Math.floor(width / 2), 0);
+
   const player: Character = {
     id: 'player-1',
-    name: 'Test Player',
+    name: 'Player',
     position: playerPosition,
     movementSpeed: 1,
     type: 'player',
   };
-  
-  // Create test pizzas at spawn points
-  const pizzas: Pizza[] = [];
-  const pizzaSpawnTiles = Array.from(level.tiles.values())
-    .filter(tile => tile.type === TileTypeEnum.PIZZA_SPAWN);
-  
-  pizzaSpawnTiles.forEach((tile, index) => {
-    const pizza: Pizza = {
+
+  // Place a customer NPC on the walkable tile farthest from the player so the
+  // delivery route is non-trivial. Falls back to a corner if no tile qualifies.
+  const walkableTiles = Array.from(level.tiles.values()).filter(tile =>
+    tile.type !== TileTypeEnum.BLOCKED &&
+    tile.type !== TileTypeEnum.VOID &&
+    tile.type !== TileTypeEnum.WATER &&
+    tile.type !== TileTypeEnum.LAVA &&
+    !(tile.position.q === playerPosition.q && tile.position.r === playerPosition.r)
+  );
+  const npcTile = walkableTiles.reduce<Tile | null>((farthest, tile) => {
+    if (!farthest) return tile;
+    return hexDistance(tile.position, playerPosition) >
+           hexDistance(farthest.position, playerPosition) ? tile : farthest;
+  }, null);
+  const npcId = 'npc-1';
+  const npc: Character = {
+    id: npcId,
+    name: 'Customer',
+    position: npcTile ? npcTile.position : createHex(width - 1, 0),
+    movementSpeed: 1,
+    type: 'npc',
+  };
+
+  const pizzas: Pizza[] = Array.from(level.tiles.values())
+    .filter(tile => tile.type === TileTypeEnum.PIZZA_SPAWN)
+    .map((tile, index) => ({
       id: `pizza-${index + 1}`,
       position: tile.position,
       type: [PizzaType.CHEESE, PizzaType.PEPPERONI, PizzaType.SAUSAGE][index % 3],
-      targetCharacterId: 'npc-1',
-    };
-    pizzas.push(pizza);
-  });
-  
-  console.log('TRACER BULLETS: Generated level with', level.tiles.size, 'tiles');
-  console.log('TRACER BULLETS: Player at', playerPosition);
-  console.log('TRACER BULLETS: Created', pizzas.length, 'pizzas');
-  
-  return { level, player, pizzas };
+      targetCharacterId: npcId,
+    }));
+
+  return {
+    ...level,
+    characters: [player, npc],
+    pizzas,
+  };
 }

@@ -11,12 +11,14 @@ export const useGameIntegration = () => {
   const uiStore = useUIStore();
   const temporalStore = useTemporalStore();
 
-  // Initialize game with proper error handling and UI feedback
+  // Initialize game with proper error handling. We deliberately do NOT show a
+  // success toast here — a "game initialized" banner on every startup is noise
+  // and was emitting React act() warnings in tests because it scheduled a
+  // setTimeout-driven store update during the initial render.
   const initializeGame = useCallback(async (level: Level) => {
     try {
       uiStore.clearMessages();
       await gameStore.initializeGame(level);
-      uiStore.showSuccess('Game initialized successfully!');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to initialize game';
       uiStore.showError(message);

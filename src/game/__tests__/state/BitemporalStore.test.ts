@@ -1,5 +1,5 @@
 import { BitemporalStore } from '../../state/BitemporalStore';
-import type { TurnState, Character, Pizza, Tile } from '../../../types/game';
+import type { TurnState, Character, Pizza, Tile, StateChangeEvent } from '../../../types/game';
 import { TileType } from '../../../types/game';
 
 describe('BitemporalStore', () => {
@@ -21,7 +21,7 @@ describe('BitemporalStore', () => {
     const pizza: Pizza = {
       id: 'pizza1',
       position: { q: 0, r: turnNumber, s: -turnNumber },
-      type: 'cheese' as any,
+      type: 'cheese',
       targetCharacterId: 'npc1'
     };
 
@@ -233,8 +233,8 @@ describe('BitemporalStore', () => {
 
   describe('event recording', () => {
     it('should record and retrieve events', () => {
-      const event = {
-        type: 'move' as any,
+      const event: StateChangeEvent = {
+        type: 'move',
         turnNumber: 1,
         timelineId: store.getActiveTimelineId(),
         entityId: 'player1',
@@ -252,7 +252,7 @@ describe('BitemporalStore', () => {
 
     it('should filter events by turn number', () => {
       store.recordEvent({
-        type: 'move' as any,
+        type: 'move',
         turnNumber: 1,
         timelineId: store.getActiveTimelineId(),
         timestamp: Date.now(),
@@ -260,7 +260,7 @@ describe('BitemporalStore', () => {
       });
 
       store.recordEvent({
-        type: 'pickup' as any,
+        type: 'pickup',
         turnNumber: 2,
         timelineId: store.getActiveTimelineId(),
         timestamp: Date.now(),
@@ -280,7 +280,7 @@ describe('BitemporalStore', () => {
       store.saveTurnState(createMockTurnState(1));
       store.startTimeReversal();
       store.recordEvent({
-        type: 'move' as any,
+        type: 'move',
         turnNumber: 1,
         timelineId: store.getActiveTimelineId(),
         timestamp: Date.now(),

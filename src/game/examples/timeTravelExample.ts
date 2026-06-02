@@ -53,7 +53,7 @@ export function runTimeTravelExample() {
   grid.addPizza({
     id: 'pizza1',
     position: { q: 1, r: 0, s: -1 },
-    type: 'cheese' as any,
+    type: 'cheese',
     targetCharacterId: 'npc1'
   });
 

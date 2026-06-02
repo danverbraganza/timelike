@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { useGameStore } from '../../store/gameStore';
+import { GameStateManager } from '../../game/state/GameStateManager';
 import type { Level, TileType } from '../../types/game';
 
 // Mock the GameStateManager
@@ -22,6 +23,7 @@ jest.mock('../../game/state/GameStateManager', () => {
       getHexGrid: jest.fn().mockReturnValue({
         getAllCharacters: jest.fn().mockReturnValue([]),
         getAllPizzas: jest.fn().mockReturnValue([]),
+        getAllTiles: jest.fn().mockReturnValue([]),
         removePizza: jest.fn(),
         distance: jest.fn().mockReturnValue(1),
       }),
@@ -51,6 +53,9 @@ describe('Game Store', () => {
     useGameStore.setState({
       gameState: null,
       currentLevel: null,
+      characters: [],
+      pizzas: [],
+      tiles: [],
       isInitialized: false,
       isLoading: false,
       error: undefined,
@@ -110,12 +115,13 @@ describe('Game Store', () => {
 
   it('should handle game initialization errors', async () => {
     const { result } = renderHook(() => useGameStore());
-    
-    // Mock GameStateManager to throw an error
-    const GameStateManager = require('../../game/state/GameStateManager').GameStateManager;
-    GameStateManager.mockImplementationOnce(() => {
-      throw new Error('Test initialization error');
-    });
+
+    // Mock GameStateManager to throw an error on this call only.
+    // `GameStateManager` is the mocked constructor from jest.mock above.
+    (GameStateManager as jest.MockedClass<typeof GameStateManager>)
+      .mockImplementationOnce(() => {
+        throw new Error('Test initialization error');
+      });
     
     await act(async () => {
       await result.current.initializeGame(mockLevel);

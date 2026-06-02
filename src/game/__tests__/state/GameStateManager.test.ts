@@ -99,7 +99,7 @@ describe('GameStateManager', () => {
       grid.addPizza({
         id: 'pizza1',
         position: { q: 2, r: 2, s: -4 },
-        type: 'cheese' as any,
+        type: 'cheese',
         targetCharacterId: 'npc1'
       });
 
@@ -284,7 +284,7 @@ describe('GameStateManager', () => {
       manager.getHexGrid().addPizza({
         id: 'pizza1',
         position: { q: 2, r: 2, s: -4 },
-        type: 'cheese' as any,
+        type: 'cheese',
         targetCharacterId: 'npc1'
       });
 

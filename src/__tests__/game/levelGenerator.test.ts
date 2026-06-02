@@ -80,22 +80,19 @@ describe('ProceduralLevelGenerator', () => {
 
   describe('createSimpleTestLevel', () => {
     it('should create a test level with hybrid algorithm by default', () => {
-      const result = createSimpleTestLevel({
+      const level = createSimpleTestLevel({
         width: 8,
         height: 6,
         seed: 999
       });
 
-      expect(result.level).toBeDefined();
-      expect(result.player).toBeDefined();
-      expect(result.pizzas).toBeDefined();
-      
-      expect(result.level.width).toBe(8);
-      expect(result.level.height).toBe(6);
-      expect(result.level.generationConfig?.algorithm).toBe('hybrid');
-      
-      expect(result.player.type).toBe('player');
-      expect(result.pizzas.length).toBeGreaterThanOrEqual(0);
+      expect(level.width).toBe(8);
+      expect(level.height).toBe(6);
+      expect(level.generationConfig?.algorithm).toBe('hybrid');
+
+      const player = level.characters?.find(c => c.type === 'player');
+      expect(player).toBeDefined();
+      expect(level.pizzas?.length).toBeGreaterThanOrEqual(0);
     });
 
     it('should support all algorithm types', () => {
@@ -104,15 +101,15 @@ describe('ProceduralLevelGenerator', () => {
       ];
 
       algorithms.forEach(algorithm => {
-        const result = createSimpleTestLevel({
+        const level = createSimpleTestLevel({
           width: 6,
           height: 4,
           algorithm,
           seed: 42
         });
 
-        expect(result.level.generationConfig?.algorithm).toBe(algorithm);
-        expect(result.level.tiles.size).toBeGreaterThan(0);
+        expect(level.generationConfig?.algorithm).toBe(algorithm);
+        expect(level.tiles.size).toBeGreaterThan(0);
       });
     });
   });

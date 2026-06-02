@@ -1,8 +1,10 @@
-import type { 
-  GameState, 
-  Level, 
-  Character, 
-  HexCoordinate
+import type {
+  GameState,
+  Level,
+  Character,
+  HexCoordinate,
+  Pizza,
+  Tile
 } from '../types/game';
 
 // UI State types
@@ -118,12 +120,19 @@ export interface GameStoreState {
   // Core game state
   gameState: GameState | null;
   currentLevel: Level | null;
-  
+
+  // Mirrored view of the game grid so React components re-render on change.
+  // Source of truth lives in GameStateManager's HexGrid; these arrays are
+  // refreshed by the store after every mutation.
+  characters: Character[];
+  pizzas: Pizza[];
+  tiles: Tile[];
+
   // Game session state
   isInitialized: boolean;
   isLoading: boolean;
   error?: string;
-  
+
   // Input state
   availableActions: {
     canMove: boolean;
@@ -131,7 +140,7 @@ export interface GameStoreState {
     canDrop: boolean;
     canUseAbility: boolean;
   };
-  
+
   // Statistics
   stats: {
     totalTurns: number;

@@ -83,6 +83,8 @@ export interface Level {
   width: number;
   height: number;
   tiles: Map<string, Tile>; // key is "q,r"
+  characters?: Character[]; // initial characters placed on grid (player + NPCs)
+  pizzas?: Pizza[]; // initial pizzas placed on grid
   timeLimit?: number; // in turns, undefined for infinite time
   isStatic: boolean; // true for levels 1, 5, 10, 15, 20, 25, 30
   generationConfig?: LevelGenerationConfig; // for procedurally generated levels
@@ -142,13 +144,14 @@ export const StateChangeType = {
 
 export type StateChangeType = typeof StateChangeType[keyof typeof StateChangeType];
 
-// Event for recording state changes
+// Event for recording state changes. `data` carries type-specific payload
+// (e.g. { newPosition } for moves, { position, newType } for tile changes).
 export interface StateChangeEvent {
   type: StateChangeType;
   turnNumber: number;
   timelineId: string;
   entityId?: string;
-  data: any; // Type-specific data
+  data: Record<string, unknown>;
   timestamp: number;
 }
 

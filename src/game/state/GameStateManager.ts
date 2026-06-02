@@ -1,12 +1,12 @@
 import { BitemporalStore } from './BitemporalStore';
-import { HexGrid } from '../../utils/hexGrid';
-import type { 
-  GameState, 
-  Level, 
+import { HexGrid } from '../hexGrid';
+import type {
+  GameState,
+  Level,
   TurnState,
   Tile,
-  StateChangeEvent,
-  StateChangeType
+  TileType,
+  StateChangeEvent
 } from '../../types/game';
 
 /**
@@ -56,6 +56,20 @@ export class GameStateManager {
     for (const [key, tile] of this.currentLevel.tiles) {
       const [q, r] = key.split(',').map(Number);
       this.hexGrid.setTile({ q, r, s: -q - r }, tile.type);
+    }
+
+    // Place initial characters from the level definition
+    if (this.currentLevel.characters) {
+      for (const character of this.currentLevel.characters) {
+        this.hexGrid.addCharacter({ ...character, position: { ...character.position } });
+      }
+    }
+
+    // Place initial pizzas from the level definition
+    if (this.currentLevel.pizzas) {
+      for (const pizza of this.currentLevel.pizzas) {
+        this.hexGrid.addPizza({ ...pizza, position: { ...pizza.position } });
+      }
     }
   }
 
@@ -170,9 +184,8 @@ export class GameStateManager {
     const newTimelineId = this.bitemporalStore.startTimeReversal();
     this.gameState.isTimeTraveling = true;
 
-    // Record time reversal event
     const event: StateChangeEvent = {
-      type: 'time_reverse' as StateChangeType,
+      type: 'time_reverse',
       turnNumber: this.gameState.currentTurn,
       timelineId: newTimelineId,
       timestamp: Date.now(),
@@ -190,39 +203,54 @@ export class GameStateManager {
   }
 
   /**
-   * Move a character
+   * Move a character. If the moved character is the player and lands on a
+   * pizza, the pizza is removed from the grid (Phase A walk-over pickup; will
+   * become real inventory in Phase B).
    */
   moveCharacter(characterId: string, newPosition: { q: number; r: number }): boolean {
-    const success = this.hexGrid.moveCharacter(characterId, {
-      ...newPosition,
-      s: -newPosition.q - newPosition.r
+    const hex = { ...newPosition, s: -newPosition.q - newPosition.r };
+    const success = this.hexGrid.moveCharacter(characterId, hex);
+
+    if (!success) return false;
+
+    this.bitemporalStore.recordEvent({
+      type: 'move',
+      turnNumber: this.gameState.currentTurn,
+      timelineId: this.bitemporalStore.getActiveTimelineId(),
+      entityId: characterId,
+      timestamp: Date.now(),
+      data: { newPosition }
     });
 
-    if (success) {
-      const event: StateChangeEvent = {
-        type: 'move' as StateChangeType,
-        turnNumber: this.gameState.currentTurn,
-        timelineId: this.bitemporalStore.getActiveTimelineId(),
-        entityId: characterId,
-        timestamp: Date.now(),
-        data: { newPosition }
-      };
-      this.bitemporalStore.recordEvent(event);
+    const character = this.hexGrid.getCharacter(characterId);
+    if (character?.type === 'player') {
+      const pizza = this.hexGrid.getPizzaAt(hex);
+      if (pizza) {
+        this.hexGrid.removePizza(pizza.id);
+        this.bitemporalStore.recordEvent({
+          type: 'pickup',
+          turnNumber: this.gameState.currentTurn,
+          timelineId: this.bitemporalStore.getActiveTimelineId(),
+          entityId: pizza.id,
+          timestamp: Date.now(),
+          data: { position: newPosition }
+        });
+      }
     }
 
-    return success;
+    return true;
   }
 
   /**
-   * Change a tile (e.g., water to ice)
+   * Change a tile's type at a position (e.g., water to ice).
    */
-  changeTile(position: { q: number; r: number }, newType: string): boolean {
+  changeTile(position: { q: number; r: number }, newType: TileType): boolean {
     const hex = { ...position, s: -position.q - position.r };
-    const success = this.hexGrid.setTile(hex, newType as any);
+    const success = this.hexGrid.setTile(hex, newType);
 
     if (success) {
       const event: StateChangeEvent = {
-        type: 'tile_change' as StateChangeType,
+        type: 'tile_change',
         turnNumber: this.gameState.currentTurn,
         timelineId: this.bitemporalStore.getActiveTimelineId(),
         timestamp: Date.now(),
