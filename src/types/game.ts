@@ -11,11 +11,39 @@ export interface Entity {
   position: HexCoordinate;
 }
 
+// NPC species; each kind has its own AI module under src/game/ai/.
+// See NPC_TYPES.md for the design spec.
+export const NPCKind = {
+  DUCK: 'duck',
+  CORGI: 'corgi',
+  MOUSE: 'mouse',
+  ELEPHANT: 'elephant',
+} as const;
+export type NPCKind = typeof NPCKind[keyof typeof NPCKind];
+
+// Per-kind AI runtime state. Discriminated union — extend as new kinds land.
+export interface DuckAIState {
+  kind: 'duck';
+  waypoints: [HexCoordinate, HexCoordinate];
+  targetWaypointIndex: 0 | 1;
+}
+export type NPCAIState = DuckAIState;
+
+// Character abilities affecting traversal. Optional; absence == false.
+export interface CharacterAbilities {
+  canSwim?: boolean;
+}
+
 // Character types
 export interface Character extends Entity {
   name: string;
   movementSpeed: number; // steps per turn
   type: 'player' | 'npc';
+  /** Set only when type === 'npc'. Identifies which AI module drives this NPC. */
+  kind?: NPCKind;
+  abilities?: CharacterAbilities;
+  /** Per-NPC AI runtime state. Mutated by the AI dispatcher after each step. */
+  npcAI?: NPCAIState;
 }
 
 // Pizza types

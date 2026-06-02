@@ -185,16 +185,23 @@ export function hexPathfind(
     }
     
     if (current === goalKey) {
-      // Reconstruct path
+      // Reconstruct path. Track visited keys so a corrupted cameFrom (cycle)
+      // can't grow `path` unboundedly into a RangeError.
       const path: HexCoordinate[] = [];
+      const visited = new Set<string>();
       let currentHex = goal;
       path.push(currentHex);
-      
+      visited.add(hexToKey(currentHex));
+
       while (cameFrom.has(hexToKey(currentHex))) {
-        currentHex = cameFrom.get(hexToKey(currentHex))!;
+        const nextHex = cameFrom.get(hexToKey(currentHex))!;
+        const nextKey = hexToKey(nextHex);
+        if (visited.has(nextKey)) break;
+        currentHex = nextHex;
+        visited.add(nextKey);
         path.push(currentHex);
       }
-      
+
       return path.reverse();
     }
     

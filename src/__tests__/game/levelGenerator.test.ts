@@ -1,9 +1,10 @@
-import { 
-  ProceduralLevelGenerator, 
-  HybridGenerator, 
+import {
+  ProceduralLevelGenerator,
+  HybridGenerator,
   createSimpleTestLevel,
-  createLevelGenerator 
+  createLevelGenerator
 } from '../../game/levelGenerator';
+import { HexGrid } from '../../game/hexGrid';
 import type { LevelGenerationConfig } from '../../types/game';
 import { TileType } from '../../types/game';
 
@@ -111,6 +112,31 @@ describe('ProceduralLevelGenerator', () => {
         expect(level.generationConfig?.algorithm).toBe(algorithm);
         expect(level.tiles.size).toBeGreaterThan(0);
       });
+    });
+
+    it('spawns a duck NPC with two path-connected waypoints', () => {
+      const level = createSimpleTestLevel({
+        width: 14,
+        height: 12,
+        algorithm: 'hybrid',
+        seed: 42,
+      });
+
+      const duck = level.characters?.find(c => c.kind === 'duck');
+      expect(duck).toBeDefined();
+      expect(duck!.abilities?.canSwim).toBe(true);
+      expect(duck!.npcAI?.kind).toBe('duck');
+
+      const ai = duck!.npcAI!;
+      if (ai.kind !== 'duck') throw new Error('expected duck AI');
+      expect(ai.waypoints).toHaveLength(2);
+
+      // Verify the two waypoints are actually reachable by the duck.
+      const grid = new HexGrid({ width: level.width, height: level.height });
+      grid.setTiles(level.tiles);
+      const path = grid.findPath(ai.waypoints[0], ai.waypoints[1], duck!);
+      expect(path).not.toBeNull();
+      expect(path!.length).toBeGreaterThan(1);
     });
   });
 });

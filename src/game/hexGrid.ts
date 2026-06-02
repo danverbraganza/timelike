@@ -131,17 +131,19 @@ export class HexGrid {
     return TILE_PROPERTIES[tile.type];
   }
 
-  // Check if a tile is walkable (considering requirements)
+  // Check if a tile is walkable for a given character (or in general if no
+  // character is supplied — used for pure "is this terrain walkable" checks).
   isTileWalkable(hex: HexCoordinate, character?: Character): boolean {
     const properties = this.getTileProperties(hex);
     if (!properties || !properties.walkable) return false;
-    
-    // For now, assume characters can't swim (this would be expanded with character abilities)
-    if (properties.swimmingRequired && character) {
-      // TODO: Check if character has swimming ability
-      return false;
+
+    if (properties.swimmingRequired) {
+      // No character context: treat swim-required as un-walkable by default.
+      if (!character) return false;
+      // Character supplied: must have the canSwim ability.
+      if (!character.abilities?.canSwim) return false;
     }
-    
+
     return true;
   }
 

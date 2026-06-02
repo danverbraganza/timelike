@@ -1,11 +1,12 @@
-import type { 
-  TurnState, 
-  Timeline, 
+import type {
+  TurnState,
+  Timeline,
   BitemporalGameState,
   StateChangeEvent,
   Character,
   Pizza,
-  Tile
+  Tile,
+  NPCAIState
 } from '../../types/game';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -285,8 +286,23 @@ export class BitemporalStore {
   private cloneCharacter(character: Character): Character {
     return {
       ...character,
-      position: { ...character.position }
+      position: { ...character.position },
+      // Deep-clone NPC AI state so timelines don't share mutable references
+      // (e.g. a duck flipping its waypoint index in timeline B shouldn't
+      // also flip the duck in timeline A's snapshot).
+      npcAI: character.npcAI ? this.cloneNPCAI(character.npcAI) : undefined,
     };
+  }
+
+  private cloneNPCAI(ai: NPCAIState): NPCAIState {
+    switch (ai.kind) {
+      case 'duck':
+        return {
+          kind: 'duck',
+          waypoints: [{ ...ai.waypoints[0] }, { ...ai.waypoints[1] }],
+          targetWaypointIndex: ai.targetWaypointIndex,
+        };
+    }
   }
 
   private clonePizza(pizza: Pizza): Pizza {

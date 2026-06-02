@@ -4,8 +4,9 @@ import { TileType } from '../types/game';
 import { hexToPixel } from '../utils/hex';
 
 /**
- * Hex Grid Visualization Component
- * Renders a flat 2D hex grid with game tiles, characters, and pizzas
+ * Flat 2D hex grid visualization. Tiles and pizzas render inside per-tile
+ * groups; characters render in a separate layer keyed by character.id so
+ * the CSS transition on transform animates their movement smoothly.
  */
 
 interface HexGridVisualizationProps {
@@ -17,9 +18,9 @@ interface HexGridVisualizationProps {
   selectedHex?: HexCoordinate | null;
   hoveredHex?: HexCoordinate | null;
   hexSize?: number;
+  animationMs?: number;
 }
 
-// TRACER BULLETS: Simple color mapping for tiles
 const getTileColor = (tileType: TileType): string => {
   switch (tileType) {
     case TileType.GRASS: return '#90EE90';
@@ -37,10 +38,19 @@ const getTileColor = (tileType: TileType): string => {
   }
 };
 
-// TRACER BULLETS: Simple SVG hexagon component
+const hexPath = (hexSize: number) => {
+  const angles = [0, 60, 120, 180, 240, 300];
+  const points = angles.map(angle => {
+    const radian = (angle * Math.PI) / 180;
+    const x = hexSize * Math.cos(radian);
+    const y = hexSize * Math.sin(radian);
+    return `${x},${y}`;
+  });
+  return `M ${points.join(' L ')} Z`;
+};
+
 const HexagonTile: React.FC<{
   tile: Tile;
-  character?: Character;
   pizza?: Pizza;
   onClick?: () => void;
   onMouseEnter?: () => void;
@@ -49,30 +59,17 @@ const HexagonTile: React.FC<{
   isHovered?: boolean;
   hexSize: number;
   pixelPosition: { x: number; y: number };
-}> = ({ 
-  tile, 
-  character, 
-  pizza, 
-  onClick, 
-  onMouseEnter, 
-  onMouseLeave, 
-  isSelected, 
-  isHovered, 
-  hexSize, 
-  pixelPosition 
+}> = ({
+  tile,
+  pizza,
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
+  isSelected,
+  isHovered,
+  hexSize,
+  pixelPosition
 }) => {
-  // TRACER BULLETS: Simple hexagon path calculation
-  const hexPath = (() => {
-    const angles = [0, 60, 120, 180, 240, 300];
-    const points = angles.map(angle => {
-      const radian = (angle * Math.PI) / 180;
-      const x = hexSize * Math.cos(radian);
-      const y = hexSize * Math.sin(radian);
-      return `${x},${y}`;
-    });
-    return `M ${points.join(' L ')} Z`;
-  })();
-
   const fillColor = getTileColor(tile.type);
   const strokeColor = isSelected ? '#FF0000' : isHovered ? '#00FF00' : '#000000';
   const strokeWidth = isSelected ? 3 : isHovered ? 2 : 1;
@@ -81,35 +78,18 @@ const HexagonTile: React.FC<{
     <g
       transform={`translate(${pixelPosition.x}, ${pixelPosition.y})`}
       style={{ cursor: 'pointer' }}
-      onClick={() => {
-        onClick?.();
-      }}
+      onClick={() => { onClick?.(); }}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {/* Tile background */}
       <path
-        d={hexPath}
+        d={hexPath(hexSize)}
         fill={fillColor}
         stroke={strokeColor}
         strokeWidth={strokeWidth}
         style={{ pointerEvents: 'all' }}
       />
-      
-      {/* Character (simple circle) */}
-      {character && (
-        <circle
-          cx={0}
-          cy={0}
-          r={hexSize * 0.3}
-          fill={character.type === 'player' ? '#0000FF' : '#FF00FF'}
-          stroke="#000000"
-          strokeWidth={1}
-          style={{ pointerEvents: 'none' }}
-        />
-      )}
-      
-      {/* Pizza (simple triangle) */}
+
       {pizza && (
         <polygon
           points={`0,${-hexSize * 0.2} ${hexSize * 0.2},${hexSize * 0.1} ${-hexSize * 0.2},${hexSize * 0.1}`}
@@ -119,10 +99,38 @@ const HexagonTile: React.FC<{
           style={{ pointerEvents: 'none' }}
         />
       )}
-      
     </g>
   );
 };
+
+/**
+ * Character rendered as its own positioned group. CSS transition on transform
+ * animates the movement. Mounted once per character (keyed by id) so the
+ * element survives across position changes.
+ */
+const CharacterMarker: React.FC<{
+  character: Character;
+  hexSize: number;
+  pixelPosition: { x: number; y: number };
+  animationMs: number;
+}> = ({ character, hexSize, pixelPosition, animationMs }) => (
+  <g
+    style={{
+      transform: `translate(${pixelPosition.x}px, ${pixelPosition.y}px)`,
+      transition: `transform ${animationMs}ms ease-out`,
+    }}
+  >
+    <circle
+      cx={0}
+      cy={0}
+      r={hexSize * 0.3}
+      fill={character.type === 'player' ? '#0000FF' : '#FF00FF'}
+      stroke="#000000"
+      strokeWidth={1}
+      style={{ pointerEvents: 'none' }}
+    />
+  </g>
+);
 
 export const HexGridVisualization: React.FC<HexGridVisualizationProps> = ({
   tiles,
@@ -133,13 +141,13 @@ export const HexGridVisualization: React.FC<HexGridVisualizationProps> = ({
   selectedHex,
   hoveredHex,
   hexSize = 30,
+  animationMs = 200,
 }) => {
-  // TRACER BULLETS: Calculate grid bounds for centering
   const minX = Math.min(...tiles.map(t => hexToPixel(t.position, hexSize).x));
   const maxX = Math.max(...tiles.map(t => hexToPixel(t.position, hexSize).x));
   const minY = Math.min(...tiles.map(t => hexToPixel(t.position, hexSize).y));
   const maxY = Math.max(...tiles.map(t => hexToPixel(t.position, hexSize).y));
-  
+
   const width = maxX - minX + hexSize * 2;
   const height = maxY - minY + hexSize * 2;
   const offsetX = -minX + hexSize;
@@ -154,23 +162,19 @@ export const HexGridVisualization: React.FC<HexGridVisualizationProps> = ({
       >
         {tiles.map((tile) => {
           const pixelPos = hexToPixel(tile.position, hexSize);
-          const character = characters.find(c => 
-            c.position.q === tile.position.q && c.position.r === tile.position.r
-          );
-          const pizza = pizzas.find(p => 
+          const pizza = pizzas.find(p =>
             p.position.q === tile.position.q && p.position.r === tile.position.r
           );
-          
-          const isSelected = Boolean(selectedHex && 
+
+          const isSelected = Boolean(selectedHex &&
             selectedHex.q === tile.position.q && selectedHex.r === tile.position.r);
-          const isHovered = Boolean(hoveredHex && 
+          const isHovered = Boolean(hoveredHex &&
             hoveredHex.q === tile.position.q && hoveredHex.r === tile.position.r);
 
           return (
             <HexagonTile
               key={`${tile.position.q},${tile.position.r}`}
               tile={tile}
-              character={character}
               pizza={pizza}
               onClick={() => onHexClick?.(tile.position)}
               onMouseEnter={() => onHexHover?.(tile.position)}
@@ -182,6 +186,22 @@ export const HexGridVisualization: React.FC<HexGridVisualizationProps> = ({
                 x: pixelPos.x + offsetX,
                 y: pixelPos.y + offsetY,
               }}
+            />
+          );
+        })}
+
+        {characters.map(character => {
+          const pixelPos = hexToPixel(character.position, hexSize);
+          return (
+            <CharacterMarker
+              key={character.id}
+              character={character}
+              hexSize={hexSize}
+              pixelPosition={{
+                x: pixelPos.x + offsetX,
+                y: pixelPos.y + offsetY,
+              }}
+              animationMs={animationMs}
             />
           );
         })}

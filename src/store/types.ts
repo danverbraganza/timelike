@@ -163,6 +163,9 @@ export interface GameStoreActions {
   
   // Game actions
   moveCharacter: (characterId: string, newPosition: HexCoordinate) => Promise<boolean>;
+  playerStep: (to: HexCoordinate) => Promise<boolean>;
+  /** Compute the shortest path from the player to a target hex via A*. */
+  pathFromPlayerTo: (to: HexCoordinate) => HexCoordinate[] | null;
   pickupPizza: (pizzaId: string) => Promise<boolean>;
   dropPizza: () => Promise<boolean>;
   deliverPizza: (targetId: string) => Promise<boolean>;

@@ -198,6 +198,46 @@ export const useGameStore = create<GameStore>()(
           }
         },
 
+        /**
+         * Take one full turn from the player's perspective: step to an adjacent
+         * hex, NPCs each react, turn counter advances. Returns false if the
+         * step was not legal (non-adjacent, blocked, off-grid).
+         */
+        playerStep: async (to: HexCoordinate) => {
+          if (!gameStateManager) {
+            throw new Error('Game not initialized');
+          }
+
+          try {
+            const success = gameStateManager.playerStep(to);
+            if (success) {
+              const gameState = gameStateManager.getGameState();
+              set({
+                gameState,
+                stats: {
+                  ...get().stats,
+                  totalTurns: gameState.currentTurn,
+                  currentScore: gameState.score,
+                },
+              });
+              syncEntities();
+            }
+            return success;
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Failed to take step';
+            set({ error: errorMessage });
+            return false;
+          }
+        },
+
+        pathFromPlayerTo: (to: HexCoordinate) => {
+          if (!gameStateManager) return null;
+          const grid = gameStateManager.getHexGrid();
+          const player = grid.getAllCharacters().find(c => c.type === 'player');
+          if (!player) return null;
+          return grid.findPath(player.position, to, player);
+        },
+
         pickupPizza: async (pizzaId: string) => {
           if (!gameStateManager) {
             throw new Error('Game not initialized');

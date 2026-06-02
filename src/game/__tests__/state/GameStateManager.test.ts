@@ -153,6 +153,105 @@ describe('GameStateManager', () => {
     });
   });
 
+  describe('playerStep', () => {
+    let player: Character;
+    let npc: Character;
+
+    beforeEach(() => {
+      player = {
+        id: 'player-1',
+        name: 'Player',
+        position: { q: 0, r: 0, s: 0 },
+        movementSpeed: 1,
+        type: 'player',
+      };
+      // A duck patrolling between (2,1) and (0,1). Both are walkable on
+      // the 3x3 mock level.
+      npc = {
+        id: 'npc-1',
+        name: 'Duck',
+        position: { q: 2, r: 1, s: -3 },
+        movementSpeed: 1,
+        type: 'npc',
+        kind: 'duck',
+        npcAI: {
+          kind: 'duck',
+          waypoints: [
+            { q: 2, r: 1, s: -3 },
+            { q: 0, r: 1, s: -1 },
+          ],
+          targetWaypointIndex: 1,
+        },
+      };
+      manager.getHexGrid().addCharacter(player);
+      manager.getHexGrid().addCharacter(npc);
+    });
+
+    it('rejects non-adjacent steps', () => {
+      // (0,0) -> (2,1) is two hexes away
+      const ok = manager.playerStep({ q: 2, r: 1, s: -3 });
+      expect(ok).toBe(false);
+      expect(manager.getHexGrid().getCharacter('player-1')?.position).toEqual({ q: 0, r: 0, s: 0 });
+    });
+
+    it('rejects steps onto unwalkable tiles', () => {
+      // (1,0) is fine but (2,0) is water — let's block (1,0) explicitly.
+      manager.changeTile({ q: 1, r: 0 }, TileType.BLOCKED);
+      const ok = manager.playerStep({ q: 1, r: 0, s: -1 });
+      expect(ok).toBe(false);
+    });
+
+    it('rejects steps onto a hex occupied by another character', () => {
+      // Drop an extra NPC adjacent to the player.
+      manager.getHexGrid().addCharacter({
+        id: 'npc-2',
+        name: 'Blocker',
+        position: { q: 1, r: 0, s: -1 },
+        movementSpeed: 1,
+        type: 'npc',
+      });
+      const ok = manager.playerStep({ q: 1, r: 0, s: -1 });
+      expect(ok).toBe(false);
+    });
+
+    it('advances the turn counter on success', () => {
+      const before = manager.getGameState().currentTurn;
+      manager.playerStep({ q: 1, r: 0, s: -1 });
+      expect(manager.getGameState().currentTurn).toBe(before + 1);
+    });
+
+    it('advances NPC AI (duck) toward its target waypoint on each player step', () => {
+      // Duck is at waypoint A (2,1) targeting waypoint B (0,1).
+      // After the player steps, the duck should move one hex toward B.
+      const ok = manager.playerStep({ q: 1, r: 0, s: -1 });
+      expect(ok).toBe(true);
+
+      const npcAfter = manager.getHexGrid().getCharacter('npc-1');
+      expect(npcAfter).toBeDefined();
+      // Should have moved off (2,1) toward (0,1).
+      expect(npcAfter!.position).not.toEqual({ q: 2, r: 1, s: -3 });
+    });
+
+    it('preserves entities across the turn boundary (no ghost-state wipe in forward play)', () => {
+      manager.playerStep({ q: 1, r: 0, s: -1 });
+      // Both characters should still exist on the grid.
+      expect(manager.getHexGrid().getCharacter('player-1')).toBeDefined();
+      expect(manager.getHexGrid().getCharacter('npc-1')).toBeDefined();
+    });
+
+    it('lets the player walk onto a pizza and pick it up implicitly', () => {
+      manager.getHexGrid().addPizza({
+        id: 'pizza-1',
+        position: { q: 1, r: 0, s: -1 },
+        type: 'cheese',
+        targetCharacterId: 'npc-1',
+      });
+      const ok = manager.playerStep({ q: 1, r: 0, s: -1 });
+      expect(ok).toBe(true);
+      expect(manager.getHexGrid().getPizzaAt({ q: 1, r: 0, s: -1 })).toBeNull();
+    });
+  });
+
   describe('tile changes', () => {
     it('should change tile type', () => {
       const success = manager.changeTile({ q: 2, r: 0 }, TileType.BLOCKED);

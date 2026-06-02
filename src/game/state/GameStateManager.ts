@@ -1,7 +1,10 @@
 import { BitemporalStore } from './BitemporalStore';
 import { HexGrid } from '../hexGrid';
+import { npcStep } from '../ai';
+import { hexDistance, hexEquals } from '../../utils/hex';
 import type {
   GameState,
+  HexCoordinate,
   Level,
   TurnState,
   Tile,
@@ -121,29 +124,27 @@ export class GameStateManager {
   }
 
   /**
-   * Advance to next turn
+   * Advance to next turn. In forward play the live grid is carried into the
+   * new turn (entities just keep being where they ended up) and snapshotted.
+   * Only during active time-reversal do we replace the grid with the merged
+   * historical state for that turn.
    */
   advanceTurn(): void {
-    // Fire turn end callbacks
     this.turnEndCallbacks.forEach(cb => cb(this.gameState.currentTurn));
 
-    // Advance bitemporal store
     this.bitemporalStore.advanceTurn();
-    
-    // Update game state
+
     this.gameState.currentTurn = this.bitemporalStore.getCurrentTurn();
     this.gameState.activeTurnIndex = this.gameState.currentTurn;
 
-    // Apply ghost states
-    this.applyGhostStates();
+    if (this.bitemporalStore.isReversingTime()) {
+      this.applyGhostStates();
+    }
 
-    // Save new state
     this.saveCurrentState();
 
-    // Fire turn start callbacks
     this.turnStartCallbacks.forEach(cb => cb(this.gameState.currentTurn));
 
-    // Check if level is complete after advancing
     this.checkLevelComplete();
   }
 
@@ -238,6 +239,52 @@ export class GameStateManager {
       }
     }
 
+    return true;
+  }
+
+  /**
+   * Perform one full turn from the player's perspective: the player steps to
+   * an adjacent hex, then every NPC takes one step toward the player, then
+   * the turn counter advances. The step is rejected (returns false) when the
+   * target is not adjacent, not walkable, or already occupied. Pizza pickup
+   * still happens implicitly via moveCharacter.
+   *
+   * NPCs are processed in deterministic id order so bitemporal replay can
+   * reproduce the same sequence.
+   */
+  playerStep(to: HexCoordinate): boolean {
+    const player = this.hexGrid.getAllCharacters().find(c => c.type === 'player');
+    if (!player) return false;
+
+    if (hexDistance(player.position, to) !== 1) return false;
+    if (!this.hexGrid.isTileWalkable(to, player)) return false;
+    if (this.hexGrid.getCharacterAt(to)) return false;
+
+    const moved = this.moveCharacter(player.id, to);
+    if (!moved) return false;
+
+    const playerAfter = this.hexGrid.getCharacter(player.id);
+    if (playerAfter) {
+      const npcs = this.hexGrid.getAllCharacters()
+        .filter(c => c.type === 'npc')
+        .sort((a, b) => a.id.localeCompare(b.id));
+
+      for (const npc of npcs) {
+        const { nextPosition, newAIState } = npcStep(npc, this.hexGrid);
+        if (!hexEquals(nextPosition, npc.position)) {
+          this.moveCharacter(npc.id, nextPosition);
+        }
+        // Persist any AI-state change (e.g. duck flipping its target
+        // waypoint) back onto the live entity. moveCharacter retains the
+        // same object reference, so mutating it here is safe.
+        if (newAIState) {
+          const live = this.hexGrid.getCharacter(npc.id);
+          if (live) live.npcAI = newAIState;
+        }
+      }
+    }
+
+    this.advanceTurn();
     return true;
   }
 

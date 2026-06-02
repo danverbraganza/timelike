@@ -1,6 +1,7 @@
 import type { Level, Tile, Character, Pizza, HexCoordinate, TileType, LevelGenerationConfig } from '../types/game';
 import { TileType as TileTypeEnum, PizzaType } from '../types/game';
-import { createHex, hexToKey, getNeighbors, hexRange, hexDistance } from '../utils/hex';
+import { createHex, hexToKey, getNeighbors, hexRange } from '../utils/hex';
+import { HexGrid } from './hexGrid';
 
 /**
  * Procedural Level Generator for hex-based levels
@@ -587,6 +588,82 @@ export function createLevelGenerator(): ProceduralLevelGenerator {
 }
 
 /**
+ * Pick two duck-walkable waypoints that are path-connected for a swimming
+ * duck. Prefers a pair where A is on the left third of the map and B on
+ * the right third, so the duck's patrol crosses interesting terrain. Falls
+ * back to adjacent hexes if no reachable pair can be found (extremely rare
+ * on a normally-generated level).
+ */
+function pickDuckWaypoints(
+  level: Level,
+  width: number,
+  height: number,
+  avoid: HexCoordinate,
+  seed: number
+): [HexCoordinate, HexCoordinate] {
+  const grid = new HexGrid({ width, height });
+  grid.setTiles(level.tiles);
+
+  const duckProto: Character = {
+    id: '__duck-proto__',
+    name: '',
+    position: { q: 0, r: 0, s: 0 },
+    movementSpeed: 1,
+    type: 'npc',
+    kind: 'duck',
+    abilities: { canSwim: true },
+  };
+
+  const candidates = grid.getAllTiles()
+    .filter(t => grid.isTileWalkable(t.position, duckProto))
+    .filter(t => !(t.position.q === avoid.q && t.position.r === avoid.r))
+    .map(t => t.position);
+
+  if (candidates.length < 2) {
+    // Truly degenerate map. Stay put.
+    return [avoid, avoid];
+  }
+
+  const rng = makeSeededRng(seed * 17 + 1);
+  const sortedByQ = [...candidates].sort((a, b) => a.q - b.q);
+  const sliceSize = Math.max(1, Math.floor(sortedByQ.length / 3));
+  const leftCandidates = sortedByQ.slice(0, sliceSize);
+  const rightCandidates = sortedByQ.slice(-sliceSize);
+
+  // Try a bounded number of random pairs across the two ends of the map.
+  // On a normally-generated level the first pair almost always succeeds.
+  const MAX_ATTEMPTS = 24;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const a = leftCandidates[Math.floor(rng() * leftCandidates.length)];
+    const b = rightCandidates[Math.floor(rng() * rightCandidates.length)];
+    if (a.q === b.q && a.r === b.r) continue;
+    const path = grid.findPath(a, b, duckProto);
+    if (path && path.length >= 2) {
+      return [a, b];
+    }
+  }
+
+  // No reachable pair across thirds. Fall back to any duck-walkable hex
+  // that has at least one duck-walkable neighbor — that gives the duck a
+  // minimal one-hex patrol rather than getting stuck.
+  for (const a of candidates) {
+    const neighbors = grid.getValidNeighbors(a, duckProto);
+    if (neighbors.length > 0) return [a, neighbors[0]];
+  }
+
+  // Shouldn't reach here on any sane map.
+  return [candidates[0], candidates[0]];
+}
+
+function makeSeededRng(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
+
+/**
  * Build a procedurally generated test level with the player and pizzas
  * already placed. Returns a self-contained Level that GameStateManager can
  * consume directly. NPCs are added in subsequent phases of development.
@@ -642,27 +719,23 @@ export function createSimpleTestLevel(options: {
     type: 'player',
   };
 
-  // Place a customer NPC on the walkable tile farthest from the player so the
-  // delivery route is non-trivial. Falls back to a corner if no tile qualifies.
-  const walkableTiles = Array.from(level.tiles.values()).filter(tile =>
-    tile.type !== TileTypeEnum.BLOCKED &&
-    tile.type !== TileTypeEnum.VOID &&
-    tile.type !== TileTypeEnum.WATER &&
-    tile.type !== TileTypeEnum.LAVA &&
-    !(tile.position.q === playerPosition.q && tile.position.r === playerPosition.r)
-  );
-  const npcTile = walkableTiles.reduce<Tile | null>((farthest, tile) => {
-    if (!farthest) return tile;
-    return hexDistance(tile.position, playerPosition) >
-           hexDistance(farthest.position, playerPosition) ? tile : farthest;
-  }, null);
-  const npcId = 'npc-1';
+  // Spawn a duck that patrols between two pre-determined waypoints.
+  // See NPC_TYPES.md for the duck spec.
+  const npcId = 'duck-1';
+  const [waypointA, waypointB] = pickDuckWaypoints(level, width, height, playerPosition, seed);
   const npc: Character = {
     id: npcId,
-    name: 'Customer',
-    position: npcTile ? npcTile.position : createHex(width - 1, 0),
+    name: 'Duck',
+    position: waypointA,
     movementSpeed: 1,
     type: 'npc',
+    kind: 'duck',
+    abilities: { canSwim: true },
+    npcAI: {
+      kind: 'duck',
+      waypoints: [waypointA, waypointB],
+      targetWaypointIndex: 1,
+    },
   };
 
   const pizzas: Pizza[] = Array.from(level.tiles.values())

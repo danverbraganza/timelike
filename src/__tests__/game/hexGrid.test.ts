@@ -67,9 +67,35 @@ describe('HexGrid - Simple Tests', () => {
     it('should check tile walkability', () => {
       grid.setTile(createHex(0, 0), TileType.BLOCKED);
       grid.setTile(createHex(1, 0), TileType.GRASS);
-      
+
       expect(grid.isTileWalkable(createHex(0, 0))).toBe(false);
       expect(grid.isTileWalkable(createHex(1, 0))).toBe(true);
+    });
+
+    it('treats water as unwalkable for characters without canSwim', () => {
+      grid.setTile(createHex(1, 0), TileType.WATER);
+      const landlubber: Character = {
+        id: 'lb',
+        name: 'Player',
+        position: createHex(0, 0),
+        movementSpeed: 1,
+        type: 'player',
+      };
+      expect(grid.isTileWalkable(createHex(1, 0), landlubber)).toBe(false);
+    });
+
+    it('treats water as walkable for characters with canSwim', () => {
+      grid.setTile(createHex(1, 0), TileType.WATER);
+      const duck: Character = {
+        id: 'd',
+        name: 'Duck',
+        position: createHex(0, 0),
+        movementSpeed: 1,
+        type: 'npc',
+        kind: 'duck',
+        abilities: { canSwim: true },
+      };
+      expect(grid.isTileWalkable(createHex(1, 0), duck)).toBe(true);
     });
   });
 
